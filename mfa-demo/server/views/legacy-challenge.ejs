@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>LEGACY CHALLENGE ERA (2004)</title>
+    <style>
+        body { background: #f1f5f9; font-family: 'Segoe UI', serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        .legacy-box { background: white; padding: 40px; border: 2px solid #cbd5e1; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); width: 350px; text-align: center; }
+        h1 { color: #dc2626; font-size: 20px; font-variant: small-caps; margin-top: 0; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
+        p { font-size: 13px; color: #64748b; line-height: 1.6; }
+        .input-old { width: 90%; padding: 8px; margin: 20px 0; border: 1px solid #94a3b8; font-size: 16px; background: #fff; }
+        .btn-old { background: #e2e8f0; border: 1px solid #94a3b8; padding: 8px 24px; font-weight: bold; color: #475569; cursor: pointer; }
+        .btn-old:active { background: #cbd5e1; }
+        .status-badge { background: #fee2e2; border: 1px solid #fecaca; color: #991b1b; display: inline-block; padding: 4px 12px; font-size: 10px; font-weight: bold; text-transform: uppercase; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="legacy-box">
+        <div class="status-badge">🚨 CRITICAL REDIRECT: React App Destroyed</div>
+        <h1>MFA Security Challenge</h1>
+        <p>This is a <b>Server-Side Rendered (EJS/JSP)</b> page. Your Single-Page Application state has been cleared.</p>
+        
+        <form action="/legacy-verify" method="POST">
+            <input type="text" name="code" class="input-old" placeholder="000000" maxlength="6" autofocus required>
+            <br>
+            <button type="submit" class="btn-old">VALIDATE CODE</button>
+        </form>
+        
+        <div style="margin-top: 30px; border-top: 1px solid #f1f5f9; padding-top: 15px;">
+            <a href="http://localhost:5173" style="font-size: 11px; color: #2563eb; text-decoration: none;">Restart Modern App (Start from zero)</a>
+        </div>
+    </div>
+</body>
+</html>

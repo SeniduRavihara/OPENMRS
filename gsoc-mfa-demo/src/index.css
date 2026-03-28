@@ -1,0 +1,27 @@
+@import '@carbon/styles/css/styles.css';
+
+:root {
+  --color-gray-70: #525252;
+  --text-02: #525252;
+  --ui-02: #ffffff;
+  --ui-03: #e0e0e0;
+  --spacing-03: 0.5rem;
+  --spacing-05: 1rem;
+  --spacing-06: 1.5rem;
+  --spacing-08: 2rem;
+  --spacing-09: 2.5rem;
+  --spacing-11: 4rem;
+  --omrs-navbar-height: 48px;
+  background-color: #f4f4f4;
+  font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+* {
+  box-sizing: border-box;
+}

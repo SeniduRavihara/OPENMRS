@@ -1,84 +1,52 @@
-# GSoC 2026 Proposal: Integrating O3 with the Authentication Module
+# GSoC 2026 Proposal: Integrate O3 with the Authentication Module
 
+## Student Information
 *   **Student:** [Your Name]
-*   **University:** [Your University]
-*   **Mentors:** Jayasanka Weerasinghe, Ian Bacher
-*   **Project Title:** Seamless Multi-Factor Authentication (MFA) Integration for OpenMRS 3.x (O3)
+*   **Project:** Integrate O3 with the Authentication module
+*   **Mentors:** @beryl, @Jayasanka, @Ian Bacher
 
 ---
 
-## 1. Introduction
-OpenMRS 3.x (O3) provides a modern, responsive user experience for clinicians. However, the advanced security features of the **Authentication Module**—such as Two-Factor Authentication (TOTP) and custom authentication schemes—are currently disconnected from the O3 frontend. My goal is to bridge this gap by modernizing the communication between the backend authentication filters and the O3 frontend libraries, ensuring that security-conscious implementations can use O3 without sacrificing advanced authentication workflows.
+## 1. Problem Statement: The "MFA Gap"
+Currently, the OpenMRS **Authentication Module** supports modern security features like TOTP (Time-based One-Time Password), but it is incompatible with the **OpenMRS 3 (O3)** frontend. 
 
-## 2. Problem Understanding (The Gap)
-After exploring the `openmrs-module-authentication` and `openmrs-esm-core` repositories, I have identified the root cause of the current integration failure:
-
-### A. The Backend "Redirect" Trap
-In [`AuthenticationFilter.java`](file:///home/senidu/PROJECTS/OPENMRS/openmrs-module-authentication/omod/src/main/java/org/openmrs/module/authentication/web/AuthenticationFilter.java), the current logic depends on a 401 Unauthorized response coupled with a `Location` header redirecting to a Legacy UI page (e.g., `/loginTotp.page`). 
-*   **File:** `AuthenticationFilter.java:L178-186`
-*   **Result:** This legacy approach is designed for traditional web apps but breaks the Single-Page Application (SPA) flow of O3.
-
-### B. The Frontend "Navigate" Response
-In [`openmrs-fetch.ts`](file:///home/senidu/PROJECTS/OPENMRS/openmrs-esm-core/packages/framework/esm-api/src/openmrs-fetch.ts), the `openmrsFetch` utility automatically handles these redirects by calling `navigate({ to: location })`.
-*   **File:** `openmrs-fetch.ts:L201-210`
-*   **Result:** This force-navigates the user away from the O3 application into the Legacy UI environment just to enter a TOTP code, resulting in a fractured user experience.
+### The Conflict:
+*   **The Backend (2012 Era):** Sends a `302 Redirect` to a legacy JSP/GSP page when MFA is required.
+*   **The Frontend (2021 Era):** O3 is a Single-Page App (SPA). When the browser follows that redirect, the modern React application is destroyed, interrupting the clinician’s workflow and blocking patient care.
 
 ---
 
-## 3. Proposed Solution
-Instead of a "hard redirect" to a new page, I propose a **JSON-based Step Authentication Flow**.
+## 2. Proposed Solution: The "JSON Challenge" Bridge
+Instead of a physical "Page Redirect," I propose moving to a "Headless" communication model using **RESTful JSON Challenges.**
 
-### Phase A: Backend Modernization (`openmrs-module-authentication`)
-*   **Challenge States:** Introduce a mechanism where the `AuthenticationFilter` detects JSON-based requests (O3) and returns a JSON payload instead of a 401 redirect.
-*   **New Response Format:**
-    ```json
-    {
-      "authenticated": false,
-      "challengeType": "TOTP",
-      "sessionId": "XYZ-123",
-      "links": [{ "rel": "verify", "uri": "/auth/totp/verify" }]
-    }
-    ```
-*   **Endpoint Update:** Ensure the TOTP validation endpoint supports RESTful POST requests from O3.
-
-### Phase B: Frontend Framework (`openmrs-esm-core`)
-*   **Extend `openmrsFetch`**: Modify the interceptor in `openmrs-fetch.ts` to recognize a "Challenge" status. Instead of calling `navigate`, it will return the challenge data to the calling login component.
-*   **Challenge Handler**: Implement a central "Challenge Handler" that can trigger an Overlay or Modal for OTP entry without losing the application state.
-
-### Phase C: O3 UI Components
-*   **TOTP Screen:** Create a modern React-based TOTP entry screen using the Carbon Design System.
-*   **Accountability:** Integrate "Change History" views in the O3 Patient Chart where authentication events related to record access are logged.
+### Technical Breakdown:
+1.  **Backend (Java):** Update the `AuthenticationFilter` to return a `401 Unauthorized` with a JSON payload (e.g., `{ "status": "challenge", "type": "totp" }`) instead of `sendRedirect()`.
+2.  **Bridge (TypeScript):** Modify `openmrs-fetch.ts` to intercept this challenge and prevent the automatic `navigate()` call.
+3.  **UI (React):** Create a new TOTP input modal in the `esm-login-app` that allows the user to stay within the O3 experience while completing their multi-factor check.
 
 ---
 
-## 4. Implementation Flow
-1.  **Login Attempt:** O3 → Backend (`/ws/rest/v1/session`)
-2.  **Challenge Issued:** Backend → O3 (JSON: `challengeType: TOTP`)
-3.  **UI Switch:** O3 detects challenge → Renders TOTP Input Component.
-4.  **Verification:** O3 → Backend (`/auth/totp/verify`)
-5.  **Final Auth:** UI completes login and refreshes session.
+## 3. Implementation Roadmap
+*   **Phase 1:** Modify the Java Authentication Module to support JSON challenges.
+*   **Phase 2:** Update the O3 fetch interceptors to handle the "MFA Required" signal.
+*   **Phase 3:** Design and build the React TOTP challenge modal according to Carbon Design System standards.
+*   **Phase 4:** End-to-end testing with mock and real OpenMRS instances.
 
 ---
 
-## 5. Technology Stack
-*   **Backend:** Java, Spring Security (Potential migration), OpenMRS Core.
-*   **Frontend:** TypeScript, React, Carbon Design System.
-*   **Communication:** RESTful APIs, JSON, `openmrsFetch` (RxJS-based).
+## 🌟 4. Future Cloud-Native Extensions (Bonus Features)
+To future-proof this project, I have identified several high-impact cloud-native extensions that could be implemented as follow-up projects:
+
+### A. The "MFA Legacy-Bridge Proxy"
+A **Cloud Function** (Lambda/Firebase) that acts as a real-time translator. It intercepts redirects from **older** (Legacy-only) OpenMRS installs and "translates" them into modern JSON challenges for O3. This allows hospitals to modernize their UI without touching a single line of old Java code.
+
+### B. "One-Tap" Push MFA
+Integrating O3 with a Cloud Function that triggers **Mobile Push Notifications** (via Firebase Cloud Messaging). A doctor can simply tap "Approve" on their phone to log in, bypassing the need to type 6-digit codes.
+
+### C. WhatsApp/SMS MFA Integration
+Using Cloud Functions to bridge OpenMRS with **WhatsApp (Twilio/Infobip)** for hospitals where doctors may not have dedicated TOTP apps but always have messaging access.
 
 ---
 
-## 6. Timeline (Estimated)
-| Week | Focus Area | Deliverables |
-| :--- | :--- | :--- |
-| **Week 1-2** | **Community Bonding** | Setting up local O3 dev environment; Finalizing JSON schema for challenges. |
-| **Week 3-4** | **Backend (Java)** | Modifying `AuthenticationFilter` to support JSON-based challenges. |
-| **Week 5-6** | **Backend (Java)** | Updating `TotpAuthenticationScheme` and verification endpoints. |
-| **Week 7** | **Midterm Eval** | **Demo: Backend issuing JSON TOTP challenges to Postman.** |
-| **Week 8-9** | **Frontend (Core)** | Extending `openmrsFetch` to catch and return authentication challenges. |
-| **Week 10-11** | **Frontend (UI)** | Building the O3 TOTP/MFA React components. |
-| **Week 12-13** | **Polishing** | Unit testing, documentation on Wiki, and final bug fixes. |
-
----
-
-## 7. Why Me?
-I have already explored the `openmrs-module-authentication` and `openmrs-esm-core` repositories and performed a deep dive into the code. I have a strong foundation in **React/TypeScript** and **Java/Spring**, and I am passionate about improving global health through secure and user-friendly software.
+## 5. Conclusion
+By solving the "MFA Gap," this project brings enterprise-grade security to the modern OpenMRS 3.x platform, ensuring that hospitals around the world can secure their patient data without sacrificing the clinician experience.

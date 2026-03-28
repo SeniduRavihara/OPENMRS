@@ -1,173 +1,158 @@
 import React, { useState } from 'react';
-import './App.css';
 
 const API_BASE = 'http://localhost:5000';
+const JAVA_BASE = 'http://localhost:8081';
 
-function App() {
+const App: React.FC = () => {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('Admin123');
-  const [mfaCode, setMfaCode] = useState('');
-  const [view, setView] = useState<'LOGIN' | 'MFA' | 'DASHBOARD'>('LOGIN');
-  const [isFixEnabled, setIsFixEnabled] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [isShowingTotpChallenge, setIsShowingTotpChallenge] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  // 1. Simulating openmrsFetch()
-  const customFetch = async (url: string, init: RequestInit) => {
-    const fullUrl = `${API_BASE}${url}`;
-    const response = await fetch(fullUrl, init);
+  // ☕ [THE RAW TRUTH] - REAL JAVA REDIRECT
 
-    // THE GAP: Logic in openmrs-fetch.ts (line 201-218)
-    if (!response.ok) {
-      const location = response.headers.get('Location');
-      
-      // IF THE FIX IS NOT ENABLED: The browser "force-navigates" away
-      if (!isFixEnabled && location) {
-         alert(`🔴 BROKEN LEGACY FLOW DETECTED!\n\nopenmrsFetch is force-navigating you to:\n${location}\n\nYou are leaving the SPA!`);
-         window.location.href = location; // Simulating navigate()
-         return;
-      }
-
-      // IF THE FIX IS ENABLED: We intercept the challenge
-      if (isFixEnabled && location === '/legacy-totp-page') {
-         console.log('🟢 MODERN SPA FLOW DETECTED: Intercepting MFA Challenge');
-         return { isChallenge: true, challengeType: 'TOTP' };
-      }
-    }
-
-    return response.json();
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
+  // 🏚️ [THE BUG] - NODE REDIRECT SIMULATION
+  const handleOriginalProblem = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    
+    setErrorMessage('');
     try {
-      const result = await customFetch('/login', {
+      const response = await fetch(`${API_BASE}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password }),
       });
-
-      if (!result) return; // Wait for redirect to happen in broken mode
-
-      if (result.isChallenge) {
-        setView('MFA');
-        setSuccess('Challenge detected: Please enter TOTP');
-      } else if (result.authenticated) {
-        setView('DASHBOARD');
-      } else {
-        setError(result.error || 'Authentication failed');
+      if (response.redirected) {
+          window.location.href = response.url;
+          return;
       }
-    } catch (err) {
-      setError('Connection error');
+    } catch(err) {
+      setErrorMessage('Network error');
     }
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
+  // 🟢 [THE FIX] - JSON CHALLENGE (THE GOAL)
+  const handleGsocFix = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    
+    setErrorMessage('');
+    setLoading(true);
+
     try {
-      const result = await customFetch('/verify', {
+      const response = await fetch(`${API_BASE}/modern-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, code: mfaCode })
+        body: JSON.stringify({ username, password }),
       });
 
-      if (result.authenticated) {
-        setView('DASHBOARD');
-        setSuccess('');
-      } else {
-        setError(result.error || 'Invalid code');
+      if (response.status === 401) {
+        const body = await response.json();
+        if (body.status === 'challenge' && body.type === 'totp') {
+          console.log("🏙️ Caught JSON Challenge! Staying in React room.");
+          setIsShowingTotpChallenge(true); 
+          return;
+        }
       }
+
+      const data = await response.json();
+      if (data.authenticated) setIsAuthenticated(true);
+      else setErrorMessage(data.error || 'Invalid credentials');
     } catch (err) {
-      setError('Verification error');
+      setErrorMessage('Network error');
+    } finally {
+      setLoading(false);
     }
   };
+
+  const handleVerifyTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    const response = await fetch(`${API_BASE}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: totpCode }),
+    });
+
+    const data = await response.json();
+    if (data.authenticated) {
+      setIsAuthenticated(true);
+      setIsShowingTotpChallenge(false);
+    } else {
+      setErrorMessage('Invalid pin');
+      setTotpCode('');
+    }
+    setLoading(false);
+  };
+
+  if (isAuthenticated) {
+    return (
+      <div className="flex items-center justify-center min-h-screen p-6 animate-in">
+        <div className="max-w-md w-full glass-card p-10 rounded-2xl text-center space-y-6">
+          <div className="mx-auto w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center text-4xl mb-4 border border-emerald-500/30">🏙️</div>
+          <h1 className="text-3xl font-black text-white uppercase tracking-widest leading-tight">O3 Success!</h1>
+          <p className="text-slate-400 font-medium">Your project successfully saved the Single-Page Application state! 🔥</p>
+          <button onClick={() => window.location.reload()} className="w-full py-4 bg-slate-800 hover:bg-slate-700 text-white font-black rounded-xl border border-slate-700/50 uppercase tracking-widest text-xs">SIGN OUT 🔒</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="container">
-      <div className="mfa-toggle">
-        <span>Current Mode:</span>
-        <span className={`badge ${isFixEnabled ? 'badge-fix' : 'badge-broken'}`}>
-          {isFixEnabled ? 'Modern SPA (FIXED)' : 'Legacy (BROKEN)'}
-        </span>
-        <label className="toggle-switch">
-          <input 
-            type="checkbox" 
-            checked={isFixEnabled} 
-            onChange={() => setIsFixEnabled(!isFixEnabled)} 
-          />
-          <span className="slider"></span>
-        </label>
-      </div>
+    <div className="flex items-center justify-center min-h-screen p-6">
+      <div className="w-full max-w-[440px] glass-card p-12 rounded-2xl border border-white/5 space-y-12 shadow-2xl backdrop-blur-3xl animate-in">
+        
+        <div className="text-center space-y-4">
+          <h2 className="text-4xl font-black text-white uppercase tracking-[0.2em] leading-none mb-1">MFA DEMO</h2>
+          <p className="inline-block px-3 py-1 bg-blue-500/10 text-blue-500 text-[10px] font-black tracking-[0.3em] uppercase rounded-lg border border-blue-500/20">Java Core vs. Modern Fix</p>
+        </div>
 
-      <div style={{ marginTop: '1rem' }}>
-        {view === 'LOGIN' && (
-          <form onSubmit={handleLogin}>
-            <h1>OpenMRS Login</h1>
-            <p>Welcome to the modern O3 interface</p>
-            {error && <div className="status status-error">{error}</div>}
-            <div className="form-group">
-              <label>Username</label>
-              <input 
-                type="text" 
-                value={username} 
-                onChange={(e) => setUsername(e.target.value)} 
-              />
-            </div>
-            <div className="form-group">
-              <label>Password</label>
-              <input 
-                type="password" 
-                value={password} 
-                onChange={(e) => setPassword(e.target.value)} 
-              />
-            </div>
-            <button type="submit">Log In</button>
-          </form>
-        )}
+        {errorMessage && <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl text-center font-black animate-in">{errorMessage}</div>}
 
-        {view === 'MFA' && (
-          <form onSubmit={handleVerify}>
-            <h1>Challenge Required</h1>
-            <p>A secondary factor is needed to secure your account</p>
-            {success && <div className="status status-success">{success}</div>}
-            {error && <div className="status status-error">{error}</div>}
-            <div className="form-group">
-              <label>TOTP Code (Hint: 123456)</label>
-              <input 
-                type="text" 
-                placeholder="000000"
-                value={mfaCode} 
-                onChange={(e) => setMfaCode(e.target.value)} 
-                maxLength={6}
-                autoFocus
-              />
+        {!isShowingTotpChallenge ? (
+          <div className="space-y-10">
+            <div className="space-y-3">
+              <input type="text" className="input-field" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+              <input type="password" className="input-field" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
-            <button type="submit">Confirm</button>
-            <button 
-              type="button" 
-              style={{ background: 'transparent', border: '1px solid #475569', marginTop: '0.5rem' }}
-              onClick={() => setView('LOGIN')}
-            >
-              Cancel
+
+            <div className="space-y-4 pt-1">
+               <button onClick={handleGsocFix} disabled={loading} className="primary-btn bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/20 border border-emerald-500/30 text-xs font-black tracking-widest">
+                  {loading ? "LINKING..." : "LOGIN (YOUR GSOC FIX) ✅"}
+               </button>
+
+               <div className="flex items-center gap-3">
+                 <div className="h-px bg-slate-800 flex-1"></div>
+                 <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Legacy Problems</span>
+                 <div className="h-px bg-slate-800 flex-1"></div>
+               </div>
+
+               {/* ☕ REAL JAVA MIRROR (INDESRUCTIBLE FORM) */}
+               <form action={`${JAVA_BASE}/login`} method="POST">
+                 <button type="submit" className="w-full py-4 bg-orange-600/10 hover:bg-orange-600/20 text-orange-400 font-black rounded-xl border border-orange-500/20 transition-all text-[10px] tracking-[0.2em] uppercase shadow-lg active:scale-95">
+                    REAL JAVA CORE (MIRROR) ☕ 💣
+                 </button>
+               </form>
+
+               <button onClick={handleOriginalProblem} className="w-full py-3 text-rose-500/60 hover:text-rose-500 font-black transition-all text-[8px] tracking-[0.2em] uppercase">
+                  NODE SIMULATION 💣
+               </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleVerifyTotp} className="space-y-10 animate-in">
+            <div className="text-center p-5 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl font-black uppercase text-[10px] text-emerald-400 tracking-widest">
+               Modern Fix Active!
+            </div>
+            <input type="text" maxLength={6} className="input-field text-center text-4xl font-mono tracking-[0.5em]" placeholder="000000" value={totpCode} onChange={(e) => setTotpCode(e.target.value)} autoFocus required />
+            <button type="submit" disabled={loading} className="primary-btn bg-emerald-600 hover:bg-emerald-500 font-black tracking-widest text-xs">
+              {loading ? "VERIFYING..." : "COMPLETE AUTHENTICATION"}
             </button>
           </form>
-        )}
-
-        {view === 'DASHBOARD' && (
-          <div style={{ textAlign: 'center' }}>
-            <h1 style={{ color: 'var(--success)' }}>Success!</h1>
-            <p>You are now logged into the O3 Patient Chart</p>
-            <div className="status status-success">Authenticated as: {username}</div>
-            <button onClick={() => { setView('LOGIN'); setMfaCode(''); }}>Log Out</button>
-          </div>
         )}
       </div>
     </div>
   );
-}
+};
 
 export default App;
